@@ -236,15 +236,20 @@ def p_genset_decl(p):
         'linha': p.lineno(2),
         'geral': p[6],
         'especificos': p[8],
+        'disjoint': p[1]['disjoint'],
+        'complete': p[1]['complete'],
     }
 
 
-# disjoint e complete são opcionais e não são guardados.
+# disjoint e complete são opcionais. A semântica precisa saber se o genset
+# é disjoint (obrigatório para phases), então os dois ficam guardados.
 def p_restricoes(p):
     '''restricoes : DISJOINT COMPLETE
                   | DISJOINT
                   | COMPLETE
                   | vazio'''
+    palavras = p[1:]  # na regra vazia vem [None]
+    p[0] = {'disjoint': 'disjoint' in palavras, 'complete': 'complete' in palavras}
 
 
 # =============================================================================
@@ -255,18 +260,20 @@ def p_restricoes(p):
 
 def p_relacao_externa(p):
     'relacao_externa : estereotipo_rel RELATION nome dados_relacao'
-    p[0] = dict(p[4], origem=p[3], linha=p.lineno(2))
+    p[0] = dict(p[4], origem=p[3], estereotipo=p[1], linha=p.lineno(2))
 
 
 def p_relacao_interna(p):
     'relacao_interna : estereotipo_rel dados_relacao'
-    p[0] = dict(p[2], linha=p.lineno(2))
+    p[0] = dict(p[2], estereotipo=p[1], linha=p.lineno(2))
 
 
-# O estereótipo (@material, @mediation...) é opcional e não é guardado.
+# O estereótipo (@material, @mediation...) é opcional. Guardamos só o nome,
+# sem o @, porque a semântica usa ele para checar relators e modes.
 def p_estereotipo_rel(p):
     '''estereotipo_rel : ARROBA EST_RELACAO
                        | vazio'''
+    p[0] = p[2] if len(p) == 3 else None
 
 
 # Ex.: [1] <>-- tem -- [1..*] Departamento
