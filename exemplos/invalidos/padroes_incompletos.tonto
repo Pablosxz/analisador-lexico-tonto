@@ -1,0 +1,84 @@
+// Arquivo de teste da fase semantica: cada bloco tem UMA lacuna proposital,
+// para exercitar uma regra do casador de padroes. A sintaxe esta toda correta
+// de proposito — nada aqui e erro lexico nem sintatico, so semantico.
+package Padroes_Incompletos
+
+// 1. Subkind sem 'disjoint': o genset existe, mas a particao rigida de um kind
+// precisa ser disjunta. COERCAO: o analisador insere o disjoint.
+kind Veiculo
+subkind Carro specializes Veiculo
+subkind Moto specializes Veiculo
+
+complete genset Tipos_De_Veiculo {
+    general Veiculo
+    specifics Carro, Moto
+}
+
+// 2. Role com 'disjoint': papeis coexistem no mesmo individuo, entao a
+// restricao e indevida. COERCAO: o analisador remove o disjoint.
+kind Pessoa
+role Cliente specializes Pessoa
+role Vendedor specializes Pessoa
+
+disjoint genset Papeis_Da_Pessoa {
+    general Pessoa
+    specifics Cliente, Vendedor
+}
+
+// 3. Phase sem genset nenhum: as fases existem, mas nada as agrupa. NAO coage —
+// inserir um genset inteiro seria inventar o que a pessoa nao escreveu.
+kind Projeto
+phase Projeto_Em_Andamento specializes Projeto
+phase Projeto_Concluido specializes Projeto
+
+// 4. Relator com uma unica @mediation e sem @material. NAO coage: a segunda
+// mediacao e a relacao material dependem do dominio modelado.
+kind Empresa
+role Contratante specializes Empresa
+
+relator Contrato {
+    @mediation [1..*] -- [1..*] Contratante
+}
+
+// 5. Mode so com @characterization: sem dependencia externa e um modo
+// intrinseco, nao o Mode Pattern completo. NAO coage.
+kind Musico
+
+mode Habilidade_Musical {
+    @characterization [1..*] -- [1] Musico
+}
+
+// 6. RoleMixin cujas roles herdam do MESMO kind: isso e Role Pattern, nao
+// RoleMixin — o mixin so se justifica se o papel atravessa kinds diferentes.
+// O genset tambem esta sem 'complete'. COERCAO: insere o complete.
+kind Instituicao
+roleMixin Pagador
+role Pagador_Mensal specializes Instituicao, Pagador
+role Pagador_Anual specializes Instituicao, Pagador
+
+disjoint genset Tipos_De_Pagador {
+    general Pagador
+    specifics Pagador_Mensal, Pagador_Anual
+}
+
+// 7. SOBRECARGA NAO RESOLVIDA (a): specifics com estereotipos misturados. Uma
+// role e uma phase sob o mesmo general — nem Role nem Phase casam por inteiro,
+// entao o analisador lista os candidatos com a pontuacao de cada um.
+kind Animal
+role Animal_De_Estimacao specializes Animal
+phase Filhote specializes Animal
+
+disjoint complete genset Situacao_Do_Animal {
+    general Animal
+    specifics Animal_De_Estimacao, Filhote
+}
+
+// 8. SOBRECARGA NAO RESOLVIDA (b): general nunca declarado. Sem o estereotipo
+// de Documento, Subkind, Role e Phase continuam todos possiveis.
+subkind Nota_Fiscal specializes Documento
+subkind Recibo specializes Documento
+
+disjoint genset Tipos_De_Documento {
+    general Documento
+    specifics Nota_Fiscal, Recibo
+}
