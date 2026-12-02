@@ -37,7 +37,7 @@ def conferir(condicao, descricao):
 
 def analisar(caminho):
     # Cada arquivo comeca do zero: as listas de erro e a tabela de simbolos sao
-    # globais dos modulos e acumulariam de um arquivo para o outro.
+    # globais dos modulos.
     erros.ERROS.clear()
     parser.ERROS_SINTATICOS.clear()
     tabela_simbolos.SIMBOLOS.clear()
@@ -72,17 +72,15 @@ for padrao in PADROES:
              f'{padrao}_Pattern: nenhum erro semantico '
              f'({[e["mensagem"] for e in r["erros"]]})')
 
-    # Cinco dos seis sao completos. O RoleMixin e o caso de coercao: no PDF do
-    # enunciado as roles listam o roleMixin em specializes, no arquivo de teste
-    # do professor nao — o PDF e a fonte de verdade.
+    # Cinco dos seis sao completos. O RoleMixin e o caso de coercao: o PDF traz
+    # o roleMixin no specializes das roles, o arquivo de teste nao.
     if padrao == 'RoleMixin':
         conferir(len(r['incompletos']) == 1 and not r['completos'],
                  'RoleMixin_Pattern: ocorrencia incompleta (divergencia PDF x teste)')
         conferir(all(f['coagido'] for f in r['incompletos'][0]['faltando']),
                  'RoleMixin_Pattern: toda lacuna foi coagida')
 
-        # Segunda passada sobre a arvore ja corrigida: a coercao tem de ter
-        # pegado, e nada mais deve haver para corrigir.
+        # Segunda passada sobre a arvore ja corrigida.
         depois = semantico.analisar(arvore)
         conferir(len(depois['completos']) == 1 and not depois['coercoes'],
                  'RoleMixin_Pattern: apos a coercao a arvore casa o padrao completo')
@@ -122,9 +120,8 @@ conferir(len(r['erros']) == 1,
 # =============================================================================
 # 3b. UM GENSET AMBIGUO NAO PODE APAGAR UM GENSET VALIDO IRMAO
 # =============================================================================
-# Dois gensets sob o MESMO general: um valido (phases) e um ambiguo (role +
-# phase). A resolucao de sobrecarga reivindica so os especificos do ambiguo; se
-# ela reivindicasse o general, o Phase Pattern valido sumiria da saida.
+# Dois gensets sob o mesmo general, um valido e um ambiguo: se a sobrecarga
+# reivindicasse o general, o Phase Pattern valido sumiria da saida.
 
 print('\n3b. Genset valido convive com genset ambiguo sob o mesmo general')
 FONTE_IRMAOS = '''

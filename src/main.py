@@ -39,9 +39,7 @@ def ler_entrada(caminho):
     return None
 
 def exportar_tabela(arvore):
-    # A tabela de simbolos do lexico mais o estereotipo que a fase semantica
-    # descobriu na arvore. Gravar e responsabilidade do main: so ele le e
-    # escreve arquivo.
+    # Tabela do lexico mais o estereotipo que a fase semantica achou na arvore.
     os.makedirs(os.path.dirname(ARQUIVO_SAIDA), exist_ok=True)
     simbolos = tabela_simbolos.serializar(semantico.estereotipos_declarados(arvore))
     with open(ARQUIVO_SAIDA, 'w', encoding='utf-8') as arquivo:
@@ -65,8 +63,7 @@ def main():
     arvore_ontologia = parser.analisar(entrada)
 
     # 3. Análise Semântica (casa os padrões de projeto sobre a árvore).
-    # Sem árvore — um erro de sintaxe impediu a análise — as quatro listas
-    # voltam vazias e a fase simplesmente não tem o que verificar.
+    # Sem árvore, as quatro listas voltam vazias.
     resultado_semantico = semantico.analisar(arvore_ontologia)
 
     # 4. Relatórios Léxicos
@@ -91,9 +88,7 @@ def main():
     # 7. Tabela de símbolos em JSON
     exportar_tabela(arvore_ontologia)
 
-    # Verifica se houve falha em qualquer uma das fases. Padrão incompleto NÃO
-    # é falha de compilação: o enunciado pede que ele apareça no relatório, e a
-    # coerção existe justamente para a análise seguir.
+    # Padrão incompleto não é falha de compilação: ele é resultado esperado.
     houve_erro_lexico = len(erros.ERROS) > 0
     houve_erro_sintatico = len(parser.ERROS_SINTATICOS) > 0
     houve_erro_semantico = len(resultado_semantico['erros']) > 0

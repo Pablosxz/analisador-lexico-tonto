@@ -1,14 +1,7 @@
 # semantico.py - analisador semântico da linguagem TONTO
-#
-# Terceira fase do tradutor. Não olha mais para caracteres (léxico) nem para a
-# ordem dos tokens (sintático), e sim para o contexto: quais classes existem,
-# com que estereótipo foram declaradas e como se ligam umas às outras.
-#
-# O "tipo" de uma classe Tonto é o seu estereótipo, e cada construto (genset,
-# relator { }, mode { }) é um operador sobrecarregado: o mesmo genset pode ser
-# Subkind, Role, Phase ou RoleMixin, e quem desempata são os estereótipos dos
-# nomes envolvidos. Ver contrato.py para as formas de dados trocadas com a
-# coerção e com o relatório.
+# Valida os padrões de projeto sobre a árvore do parser. O "tipo" de uma classe
+# é o seu estereótipo, e o genset é um construto sobrecarregado: ele pode ser
+# Subkind, Role, Phase ou RoleMixin. Formas de dados em contrato.py.
 
 import contrato
 import coercao
@@ -28,8 +21,7 @@ def montar_indice(arvore):
         'imports': [],            # pacotes importados por este arquivo
     }
     for pacote in arvore:
-        # O pacote é o escopo: "só um identificador por escopo" vale dentro
-        # dele, não entre pacotes diferentes.
+        # O pacote é o escopo: nome repetido só é erro dentro do mesmo pacote.
         indice['imports'] += [i['nome'] for i in pacote.get('imports', [])]
         vistos = {}
         for decl in pacote['declaracoes']:
@@ -49,8 +41,8 @@ def montar_indice(arvore):
 # =============================================================================
 # 2. CONSULTAS
 # =============================================================================
-# As quatro primeiras são o contrato com o resto da fase (contrato.CONSULTAS).
-# Classe não declarada no arquivo é tratada como ausente.
+# As quatro primeiras são o contrato (contrato.CONSULTAS). Classe não
+# declarada no arquivo é tratada como ausente.
 
 def existe(indice, nome):
     return nome in indice['classes']
@@ -94,8 +86,7 @@ def kinds_de(indice, nome):
 
 
 def tem_kind(indice, nome):
-    # O general do padrão precisa ser um kind ou descender de um: é o kind que
-    # fornece o princípio de identidade da hierarquia sortal.
+    # O kind fornece o princípio de identidade da hierarquia sortal.
     return estereotipo(indice, nome) == 'kind' or bool(kinds_de(indice, nome))
 
 
@@ -107,8 +98,7 @@ def genset_com(indice, geral, especifico):
 
 
 def gensets_do_grupo(indice, geral, especificos):
-    # Os gensets que agrupam (ao menos em parte) aquele general com aqueles
-    # específicos. Normalmente é um só.
+    # Os gensets que agrupam aquele general com aqueles específicos.
     return [g for g in indice['gensets']
             if g['geral'] == geral and any(e in g['especificos'] for e in especificos)]
 
@@ -149,9 +139,8 @@ def materiais(indice):
 # =============================================================================
 # 3. CONDIÇÕES
 # =============================================================================
-# Cada padrão vira uma lista de condições avaliadas por inteiro, e não só as que
-# falharam: é daí que sai a pontuação k/n que o relatório mostra e que resolve o
-# empate entre os candidatos quando a sobrecarga não se resolve.
+# Cada padrão vira uma lista de condições avaliadas por inteiro, e não só até a
+# primeira falha: é daí que sai a pontuação k/n do relatório.
 
 def condicao(ok, codigo, mensagem, alvos=None):
     return {'ok': bool(ok), 'codigo': codigo, 'mensagem': mensagem, 'alvos': alvos or []}
@@ -171,17 +160,14 @@ def listar(nomes):
 # =============================================================================
 # 4. AS CONDIÇÕES DE CADA PADRÃO DE GENSET
 # =============================================================================
-# Subkind, Role, Phase e RoleMixin compartilham a forma "um general, vários
-# específicos, um genset". Esta função é a assinatura de cada um deles, e é
-# usada duas vezes: pelo verificador do estereótipo (seção 5) e pela resolução
-# de sobrecarga (seção 7), que a aplica aos quatro padrões para pontuar os
-# candidatos.
+# Os quatro padrões de genset têm a mesma forma: um general, vários específicos
+# e um genset. condicoes_de é a assinatura de cada um, usada pelos verificadores
+# (seção 5) e pela resolução de sobrecarga (seção 7).
 
 PADROES_DE_GENSET = ('Subkind', 'Role', 'Phase', 'RoleMixin')
 
-# O estereótipo que cada padrão espera dos seus específicos. É esta a condição
-# que normalmente resolve a sobrecarga: o genset é o mesmo, quem muda é o tipo
-# dos operandos.
+# O estereótipo que cada padrão espera dos específicos: é esta a condição que
+# normalmente resolve a sobrecarga.
 ESTEREOTIPO_ESPERADO = {
     'Subkind': 'subkind',
     'Role': 'role',
@@ -199,18 +185,15 @@ def condicoes_de(indice, padrao, geral, especificos, gensets):
     sem_genset = fora_do_genset(indice, geral, especificos)
     cond = []
 
-    # Todos os específicos precisam ter o estereótipo do padrão. Em
-    # verificar_especializacao isso é verdade por construção (o grupo é formado
-    # por estereótipo); quem depende mesmo desta condição é a resolução de
-    # sobrecarga, que aplica os quatro padrões ao mesmo genset.
+    # Verdade por construção nos verificadores (o grupo é formado por
+    # estereótipo); quem depende desta condição é a resolução de sobrecarga.
     fora_do_tipo = [e for e in especificos
                     if e not in casam_estereotipo(indice, padrao, especificos)]
     cond.append(condicao(
         not fora_do_tipo, 'ESTEREOTIPO_MISTURADO',
         f"{listar(fora_do_tipo)} nao e(sao) {ESTEREOTIPO_ESPERADO[padrao]}"))
 
-    # O general de um padrão sortal precisa de um kind acima. O roleMixin é um
-    # mixin: não fornece identidade e por isso não tem essa exigência.
+    # O roleMixin é um mixin: não fornece identidade, logo não exige kind acima.
     if padrao != 'RoleMixin':
         cond.append(condicao(
             tem_kind(indice, geral), 'SEM_KIND',
@@ -224,9 +207,8 @@ def condicoes_de(indice, padrao, geral, especificos, gensets):
         not sem_genset, 'SEM_GENSET',
         f'falta genset ligando {geral} a {listar(sem_genset)}'))
 
-    # Restrições do genset: é aqui que os quatro padrões se separam de verdade.
-    # Vacuamente verdadeiras quando não há genset nenhum — a lacuna nesse caso
-    # já é SEM_GENSET, e contar duas vezes distorceria a pontuação.
+    # Restrições do genset: é aqui que os quatro padrões se separam. Sem genset
+    # nenhum valem por vacuidade, porque a lacuna já é SEM_GENSET.
     nao_disjuntos = [g['nome'] for g in gensets if not g['disjoint']]
     disjuntos = [g['nome'] for g in gensets if g['disjoint']]
     sem_complete = [g['nome'] for g in gensets if not g['complete']]
@@ -245,14 +227,13 @@ def condicoes_de(indice, padrao, geral, especificos, gensets):
             disjuntos))
 
     if padrao == 'RoleMixin':
-        # A partição do mixin é completa: todo cliente é individual ou empresarial.
+        # A partição do mixin é completa.
         cond.append(condicao(
             not sem_complete, 'GENSET_SEM_COMPLETE',
             f"o genset {listar(sem_complete)} precisa ser complete",
             sem_complete))
 
-        # Cada role precisa de um kind, e de kinds diferentes entre si: é isso
-        # que faz o papel "atravessar" kinds e justifica o mixin.
+        # Roles de kinds diferentes: é isso que faz o papel atravessar kinds.
         sem_kind = [r for r in especificos if not kinds_de(indice, r)]
         cond.append(condicao(
             not sem_kind, 'SEM_KIND',
@@ -267,9 +248,8 @@ def condicoes_de(indice, padrao, geral, especificos, gensets):
             f'{listar(mesmas)} herdam do mesmo kind ({listar(repetidos)}): '
             f'isso e Role Pattern, nao RoleMixin'))
 
-        # Divergência PDF x arquivo de teste: no gabarito do enunciado a role
-        # lista o roleMixin em specializes. Tratamos o PDF como fonte de verdade
-        # e coagimos a árvore (ver coercao.py).
+        # No gabarito do PDF a role lista o roleMixin em specializes; no arquivo
+        # de teste, não. O PDF é a fonte de verdade e a árvore é coagida.
         sem_mixin = [r for r in especificos if geral not in pais(indice, r)]
         cond.append(condicao(
             not sem_mixin, 'ROLE_SEM_MIXIN_NO_PAI',
@@ -280,8 +260,7 @@ def condicoes_de(indice, padrao, geral, especificos, gensets):
 
 
 def construto_do_grupo(indice, geral, gensets, tipo_sem_genset='grupo'):
-    # Quando existe genset, é ele que dá nome e linha à ocorrência: o padrão
-    # está declarado ali. Sem genset, cai na classe geral.
+    # Havendo genset, é ele que dá nome e linha à ocorrência; senão, a classe.
     if gensets:
         return contrato.construto('genset', gensets[0]['nome'], gensets[0]['linha'])
     return contrato.construto(tipo_sem_genset, geral, linha(indice, geral))
@@ -290,9 +269,7 @@ def construto_do_grupo(indice, geral, gensets, tipo_sem_genset='grupo'):
 # =============================================================================
 # 5. SUBKIND, ROLE E PHASE
 # =============================================================================
-# Os três têm a mesma forma: uma classe geral com um kind acima, as específicas
-# de mesmo estereótipo e um genset ligando tudo. Agrupar pelo pai faz cada
-# padrão sair uma vez só.
+# Agrupar pelo pai faz cada padrão sair uma vez só.
 
 def agrupar_por_pai(indice, est):
     # Roles ligadas a um roleMixin são vistas no padrão RoleMixin.
@@ -310,20 +287,16 @@ def agrupar_por_pai(indice, est):
 def verificar_especializacao(indice, est, padrao, pulados):
     resultados = []
     for pai, todas in agrupar_por_pai(indice, est).items():
-        # Classes que a resolução de sobrecarga já reivindicou saem do grupo —
-        # quem as reporta é a seção 7. Só elas: um segundo genset válido sob o
-        # mesmo pai continua sendo verificado normalmente.
+        # Só saem do grupo as classes que a seção 7 reivindicou: um segundo
+        # genset válido sob o mesmo pai continua sendo verificado.
         especificas = [e for e in todas if e not in pulados['especificos']]
         if not especificas:
             continue
 
         gensets = gensets_do_grupo(indice, pai, especificas)
 
-        # Condição de ESCOLHA (qual padrão o construto candidata) x condição de
-        # FORMA (se ele está completo). Uma role sozinha sob um kind, sem
-        # genset nenhum, é só uma declaração de role: não é uma tentativa do
-        # padrão e não vira ocorrência. Sem isso, o Relator_Pattern.tonto
-        # reportaria dois "Role Pattern" além do relator.
+        # Condição de escolha: uma role sozinha sob um kind, sem genset, é só
+        # uma declaração de role, não uma tentativa do padrão.
         if not gensets and len(especificas) < 2:
             continue
 
@@ -349,8 +322,8 @@ def verificar_phase(indice, pulados):
 # =============================================================================
 # 6. ROLEMIXIN, RELATOR E MODE
 # =============================================================================
-# Nestes três a escolha do padrão é o próprio estereótipo da classe: declarar
-# "relator X" já é uma tentativa do Relator Pattern.
+# Aqui a escolha do padrão é o estereótipo da classe: declarar "relator X" já é
+# uma tentativa do Relator Pattern.
 
 def verificar_rolemixin(indice, pulados):
     resultados = []
@@ -367,8 +340,7 @@ def verificar_rolemixin(indice, pulados):
     return resultados
 
 
-# A @mediation liga o relator a um papel. O roleMixin também vale: é
-# anti-rígido e relacionalmente dependente, como a role.
+# Alvos válidos de @mediation: papéis, e o roleMixin, que também é anti-rígido.
 MEDIAVEIS = ('role', 'roleMixin', 'historicalRole', 'historicalRoleMixin')
 
 
@@ -428,17 +400,13 @@ def verificar_mode(indice):
 # =============================================================================
 # 7. SOBRECARGA NÃO RESOLVIDA
 # =============================================================================
-# O genset é o construto sobrecarregado: aparece em quatro padrões com a mesma
-# sintaxe e significados diferentes. Normalmente os estereótipos dos nomes
-# resolvem a sobrecarga. Quando não resolvem — specifics com estereótipos
-# misturados, ou general nunca declarado — nenhuma assinatura casa por inteiro:
-# pontuamos os quatro padrões e reportamos o mais próximo, com os outros como
-# candidatos. É a saída "por sobrecarregamento" que o enunciado pede.
+# Quando os estereótipos não resolvem a sobrecarga (specifics misturados ou
+# general nunca declarado), pontuamos os quatro padrões de genset e reportamos o
+# mais próximo, com os outros como candidatos. É a saída por sobrecarregamento.
 
 def verificar_sobrecarga(indice):
-    # 'reivindicados' diz o que a seção 7 assumiu para si: os específicos saem
-    # dos grupos de especialização e o general sai da varredura de roleMixin,
-    # para o mesmo construto não ser reportado duas vezes.
+    # 'reivindicados' é o que esta seção assumiu para si, para o mesmo construto
+    # não ser reportado duas vezes.
     resultados = []
     reivindicados = {'especificos': set(), 'gerais': set()}
 
@@ -450,8 +418,8 @@ def verificar_sobrecarga(indice):
         if not (misturado or geral_oculto):
             continue
 
-        # A ambiguidade em si é uma lacuna, e vale para os quatro candidatos:
-        # entra na conta de todos, para as pontuações serem comparáveis.
+        # A ambiguidade é uma lacuna dos quatro candidatos, para as pontuações
+        # ficarem comparáveis.
         ambiguidade = []
         if misturado:
             ambiguidade.append(contrato.falta(
@@ -472,10 +440,8 @@ def verificar_sobrecarga(indice):
             total += len(ambiguidade)
             candidatos.append(contrato.candidato(padrao, (total - len(faltando), total), faltando))
 
-        # Desempate: proporção de condições atendidas e, se empatar, quantos
-        # específicos têm mesmo o estereótipo do padrão. Sem o segundo critério,
-        # um genset de role + phase empataria com Subkind, que não tem nenhum
-        # subkind entre os específicos.
+        # Desempate: proporção de condições atendidas e, depois, quantos
+        # específicos têm mesmo o estereótipo do padrão.
         candidatos.sort(
             key=lambda c: (c['pontuacao'][0] / c['pontuacao'][1],
                            len(casam_estereotipo(indice, c['padrao'], g['especificos']))),
@@ -497,12 +463,10 @@ def verificar_sobrecarga(indice):
 # =============================================================================
 # 8. VERIFICAÇÃO ESTÁTICA DAS DECLARAÇÕES
 # =============================================================================
-# Erro semântico puro, na linha das verificações estáticas da aula: "só um
-# identificador por escopo" e "citar um nome exige que ele tenha sido
-# declarado". Declarar cria a entrada; citar (specifics, specializes, destino
-# de relação) exige que ela já exista.
+# As duas verificações estáticas da aula: um identificador por escopo, e citar
+# um nome (specifics, specializes, destino de relação) exige tê-lo declarado.
 
-# Sortais não-kind precisam de um pai sortal: é dele que vem a identidade.
+# Sortais não-kind precisam de um pai sortal, de onde vem a identidade.
 SORTAIS_DEPENDENTES = ('subkind', 'phase', 'role', 'historicalRole')
 
 
@@ -515,8 +479,8 @@ def verificar_declaracoes(indice):
             f"'{decl['nome']}' ja foi declarada na linha {primeira['linha']} deste pacote",
             'cada nome so pode ser declarado uma vez por pacote: renomeie ou remova'))
 
-    # Nome citado e nunca declarado. Um dono por fato: este é o único lugar que
-    # reporta ausência de declaração, para o mesmo nome não sair três vezes.
+    # Único lugar que reporta ausência de declaração, para o mesmo nome não
+    # aparecer uma vez por citação.
     citacoes = []
     for g in indice['gensets']:
         citacoes.append((g['geral'], g['linha'], f"general do genset {g['nome']}"))
@@ -529,17 +493,15 @@ def verificar_declaracoes(indice):
         citacoes.append((r['origem'], r['linha'], 'origem de relation'))
         citacoes.append((r['destino'], r['linha'], 'destino de relation'))
 
-    # Um erro por nome, na primeira linha em que ele é citado: o mesmo
-    # 'Documento' ausente não vira três erros só porque aparece em três lugares.
+    # Um erro por nome, na primeira linha em que ele é citado.
     vistos = set()
     for nome, onde, contexto in sorted(citacoes, key=lambda c: c[1]):
         if existe(indice, nome) or nome in vistos:
             continue
         vistos.add(nome)
         if indice['imports']:
-            # O analisador trabalha um arquivo por vez: um nome declarado em
-            # pacote importado é indistinguível de um nome inexistente. Os
-            # modelos do professor têm versão monobloco justamente para isso.
+            # Um arquivo por vez: nome vindo de pacote importado é
+            # indistinguível de nome inexistente.
             sugestao = (f"{nome} pode estar declarada em um dos pacotes importados "
                         f"({listar(sorted(set(indice['imports'])))}); a analise e feita "
                         f'arquivo a arquivo, entao use a versao monobloco do modelo')
@@ -550,8 +512,7 @@ def verificar_declaracoes(indice):
             f"'{nome}' citado em {contexto} mas nunca declarado neste arquivo",
             sugestao))
 
-    # Sortal dependente sem specializes: sem pai sortal não há de onde herdar o
-    # princípio de identidade, e nenhum padrão pode se formar.
+    # Sem pai sortal não há de onde herdar identidade, e nenhum padrão se forma.
     for c in sorted(indice['classes'].values(), key=lambda d: d['linha']):
         if c['estereotipo'] in SORTAIS_DEPENDENTES and not c['pais']:
             erros.append(contrato.erro(
@@ -565,13 +526,11 @@ def verificar_declaracoes(indice):
 # =============================================================================
 # 9. ENTRADA
 # =============================================================================
-# Sobrecarga: a operação "verificar" muda de significado conforme o estereótipo,
-# assim como o + muda conforme o tipo dos operandos.
+# A operação "verificar" muda de significado conforme o estereótipo, como o +
+# muda conforme o tipo dos operandos.
 
 def casar(indice):
-    # A sobrecarga roda primeiro: ela reivindica os gensets que nenhum padrão
-    # consegue reclamar sozinho, e os verificadores por estereótipo pulam esses
-    # grupos para o mesmo genset não sair duas vezes.
+    # A sobrecarga roda primeiro e reivindica o que nenhum padrão reclama sozinho.
     ambiguos, pulados = verificar_sobrecarga(indice)
     return (ambiguos
             + verificar_subkind(indice, pulados)
@@ -583,8 +542,8 @@ def casar(indice):
 
 
 def estereotipos_declarados(arvore):
-    # nome da classe -> estereótipo, para o JSON da tabela de símbolos. O léxico
-    # sozinho não sabe que 'Pessoa' é um kind: isso depende do construto.
+    # nome -> estereótipo, para o JSON: o léxico sozinho não sabe que 'Pessoa'
+    # foi declarada como kind.
     if not arvore:
         return {}
     indice = montar_indice(arvore)
@@ -601,12 +560,9 @@ def analisar(arvore):
     erros = verificar_declaracoes(indice)
     ocorrencias = casar(indice)
 
-    # A coerção vem DEPOIS da resolução de sobrecarga, indexada pelo padrão já
-    # resolvido: a regra "genset de role com disjoint -> remover disjoint" não
-    # pode valer para o RoleMixin, cujos specifics também são roles e que exige
-    # disjoint. Ela corrige o nó da árvore e marca a lacuna como coagida; a
-    # ocorrência continua incompleta, porque o relatório documenta o arquivo
-    # como ele foi escrito.
+    # A coerção vem depois da sobrecarga, indexada pelo padrão já resolvido. Ela
+    # corrige o nó e marca a lacuna como coagida; a ocorrência continua
+    # incompleta, porque o relatório documenta o arquivo como foi escrito.
     coercoes = coercao.aplicar(indice, ocorrencias)
 
     return contrato.resultado(

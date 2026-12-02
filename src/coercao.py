@@ -1,24 +1,13 @@
 # coercao.py - tratamento de erros por coerção
+# Como na aula, o verificador insere a correção na árvore e a análise continua.
 #
-# A aula de análise semântica diz que o verificador de tipos "pode inserir uma
-# conversão explícita na árvore sintática": em 2 * 3.14 o inteiro é convertido
-# em ponto flutuante, e a análise continua. É literalmente o que este módulo
-# faz. Quando um padrão está quase formado e falta apenas uma restrição que a
-# própria especificação da linguagem torna obrigatória, escrevemos a restrição
-# no nó da árvore, registramos a correção e seguimos analisando.
+# CRITÉRIO: coage quando a correção é determinada pela especificação da
+# linguagem ("disjoint é obrigatório para fases"); não coage quando exigiria
+# inventar uma classe ou relação que a pessoa não escreveu.
 #
-# CRITÉRIO: coagimos quando a correção é determinada pela especificação da
-# linguagem — "disjoint é obrigatório para fases" não depende do domínio
-# modelado. Não coagimos quando a correção exigiria inventar uma classe ou uma
-# relação que a pessoa não escreveu (um relator com uma só @mediation, um mode
-# sem @externalDependence): aí o analisador reporta e deixa a decisão com ela.
-# Essa distinção é o que separa coerção de chute.
-#
-# A ORDEM IMPORTA: a coerção roda depois da resolução de sobrecarga e é indexada
-# pelo PADRÃO JÁ RESOLVIDO, nunca pela forma bruta do construto. Sem isso a
-# regra "genset de role com disjoint -> remover disjoint" também casaria com o
-# RoleMixin Pattern, cujos specifics também são roles e que exige disjoint — o
-# analisador estragaria o próprio arquivo de teste do professor.
+# A tabela é indexada pelo padrão JÁ RESOLVIDO, nunca pela forma bruta do
+# construto: senão "genset de role com disjoint -> remover disjoint" casaria
+# também com o RoleMixin, que exige disjoint.
 
 import contrato
 
@@ -26,8 +15,8 @@ import contrato
 # =============================================================================
 # 1. AS CORREÇÕES
 # =============================================================================
-# Cada função recebe o nó a corrigir e devolve a descrição do que fez, porque é
-# a descrição que demonstra a técnica no relatório.
+# Cada função altera o nó e devolve a descrição do que fez, ou None se não havia
+# o que corrigir.
 
 def _inserir_disjoint(no, _ocorrencia, _indice):
     if no['disjoint']:
@@ -52,9 +41,7 @@ def _inserir_complete(no, _ocorrencia, _indice):
 
 def _inserir_pai(no, ocorrencia, _indice):
     # Especialização implícita: o genset diz que a role é específica do
-    # roleMixin, mas o specializes da role não o lista (divergência entre o PDF
-    # do enunciado e o arquivo de teste do professor; o PDF é a fonte de
-    # verdade). Acrescentamos o pai no nó da classe.
+    # roleMixin, mas o specializes da role não o lista.
     mixin = ocorrencia['ancora']
     if mixin in no['pais']:
         return None
@@ -65,8 +52,7 @@ def _inserir_pai(no, ocorrencia, _indice):
 # =============================================================================
 # 2. A TABELA
 # =============================================================================
-# Chave: (padrão já resolvido, código da lacuna). Valor: (onde está o nó, o que
-# fazer). 'genset' e 'classe' dizem em que parte do índice procurar o alvo.
+# (padrão resolvido, código da lacuna) -> (onde achar o nó, o que fazer).
 
 REGRAS = {
     ('Subkind',   'GENSET_SEM_DISJOINT'):  ('genset', _inserir_disjoint),
@@ -89,8 +75,8 @@ def _buscar(indice, onde, nome):
 # =============================================================================
 
 def aplicar(indice, ocorrencias):
-    # Percorre as lacunas de cada ocorrência, corrige na árvore as que têm
-    # regra, marca a lacuna como coagida e devolve o registro das correções.
+    # Corrige na árvore as lacunas que têm regra, marca cada uma como coagida e
+    # devolve o registro das correções.
     coercoes = []
     for ocorrencia in ocorrencias:
         for falta in ocorrencia['faltando']:

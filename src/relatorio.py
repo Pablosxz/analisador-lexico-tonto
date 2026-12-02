@@ -114,9 +114,8 @@ def mostrar_erros_sintaticos(erros_lista):
 # =============================================================================
 # RELATÓRIO DA ANÁLISE SEMÂNTICA
 # =============================================================================
-# Quatro visões, no formato de colunas das visões léxica e sintática: os padrões
-# completos, os incompletos (com a pontuação e os candidatos da sobrecarga), as
-# coerções aplicadas na árvore e os erros semânticos.
+# Quatro visões: padrões completos, incompletos (com pontuação e candidatos),
+# coerções aplicadas e erros semânticos.
 
 def _linha_do_construto(ocorrencia):
     construto = ocorrencia['construto']
@@ -152,7 +151,6 @@ def mostrar_padroes_incompletos(resultado):
             marca = ' (corrigido por coercao)' if falta['coagido'] else ''
             print(f"      faltou: {falta['mensagem']}{marca}")
         if o['candidatos']:
-            # A sobrecarga não se resolveu: mais de um padrão continua possível.
             outros = ', '.join(f"{c['padrao']} ({c['pontuacao'][0]}/{c['pontuacao'][1]})"
                                for c in o['candidatos'])
             print(f"      candidatos por sobrecarga: {outros}")

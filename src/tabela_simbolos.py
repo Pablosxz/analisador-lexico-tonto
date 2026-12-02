@@ -23,10 +23,8 @@ def ocorrencias(categoria):
 
 
 def serializar(estereotipos=None):
-    # Transforma SIMBOLOS numa estrutura pronta para json.
-    # 'estereotipos' e o mapa nome -> estereotipo que a fase semantica monta a
-    # partir da arvore: so o lexico nao sabe que 'Pessoa' foi declarada como
-    # kind, porque isso depende do construto em que o nome aparece.
+    # Transforma SIMBOLOS numa estrutura pronta para json. 'estereotipos' e o
+    # mapa nome -> estereotipo que a fase semantica monta a partir da arvore.
     estereotipos = estereotipos or {}
     simbolos = []
     for lexema, entrada in SIMBOLOS.items():
