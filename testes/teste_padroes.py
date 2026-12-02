@@ -1,8 +1,8 @@
 # teste_padroes.py - teste de aceitacao da fase semantica
 #
-# Criterio objetivo de "funcionou", definido no planejamento: cada um dos seis
-# arquivos *_Pattern.tonto do professor tem de produzir exatamente UMA ocorrencia
-# do padrao correspondente, e a unica coercao esperada e a do RoleMixin.
+# Criterio objetivo de "funcionou": cada um dos seis arquivos *_Pattern.tonto do
+# professor tem de produzir exatamente UMA ocorrencia do padrao correspondente,
+# e a unica coercao esperada e a do RoleMixin.
 #
 # Python puro, sem dependencia nova: basta `python3 testes/teste_padroes.py`.
 
