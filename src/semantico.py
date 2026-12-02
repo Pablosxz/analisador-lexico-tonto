@@ -25,10 +25,12 @@ def montar_indice(arvore):
         'gensets': [],
         'relacoes_externas': [],  # relações fora das classes
         'duplicadas': [],         # (declaração repetida, primeira declaração)
+        'imports': [],            # pacotes importados por este arquivo
     }
     for pacote in arvore:
         # O pacote é o escopo: "só um identificador por escopo" vale dentro
         # dele, não entre pacotes diferentes.
+        indice['imports'] += [i['nome'] for i in pacote.get('imports', [])]
         vistos = {}
         for decl in pacote['declaracoes']:
             if decl['construto'] == 'classe':
@@ -307,9 +309,13 @@ def agrupar_por_pai(indice, est):
 
 def verificar_especializacao(indice, est, padrao, pulados):
     resultados = []
-    for pai, especificas in agrupar_por_pai(indice, est).items():
-        if pai in pulados:
-            continue  # a sobrecarga não se resolveu: quem reporta é a seção 7
+    for pai, todas in agrupar_por_pai(indice, est).items():
+        # Classes que a resolução de sobrecarga já reivindicou saem do grupo —
+        # quem as reporta é a seção 7. Só elas: um segundo genset válido sob o
+        # mesmo pai continua sendo verificado normalmente.
+        especificas = [e for e in todas if e not in pulados['especificos']]
+        if not especificas:
+            continue
 
         gensets = gensets_do_grupo(indice, pai, especificas)
 
@@ -349,7 +355,7 @@ def verificar_phase(indice, pulados):
 def verificar_rolemixin(indice, pulados):
     resultados = []
     for c in indice['classes'].values():
-        if c['estereotipo'] != 'roleMixin' or c['nome'] in pulados:
+        if c['estereotipo'] != 'roleMixin' or c['nome'] in pulados['gerais']:
             continue
         nome = c['nome']
         roles = roles_do_rolemixin(indice, nome)
@@ -430,7 +436,11 @@ def verificar_mode(indice):
 # candidatos. É a saída "por sobrecarregamento" que o enunciado pede.
 
 def verificar_sobrecarga(indice):
-    resultados, reivindicados = [], set()
+    # 'reivindicados' diz o que a seção 7 assumiu para si: os específicos saem
+    # dos grupos de especialização e o general sai da varredura de roleMixin,
+    # para o mesmo construto não ser reportado duas vezes.
+    resultados = []
+    reivindicados = {'especificos': set(), 'gerais': set()}
 
     for g in indice['gensets']:
         declarados = [e for e in g['especificos'] if existe(indice, e)]
@@ -478,7 +488,8 @@ def verificar_sobrecarga(indice):
             g['geral'], g['especificos'],
             melhor['faltando'], melhor['pontuacao'][1],
             candidatos[1:]))
-        reivindicados.add(g['geral'])
+        reivindicados['especificos'].update(g['especificos'])
+        reivindicados['gerais'].add(g['geral'])
 
     return resultados, reivindicados
 
@@ -525,10 +536,19 @@ def verificar_declaracoes(indice):
         if existe(indice, nome) or nome in vistos:
             continue
         vistos.add(nome)
+        if indice['imports']:
+            # O analisador trabalha um arquivo por vez: um nome declarado em
+            # pacote importado é indistinguível de um nome inexistente. Os
+            # modelos do professor têm versão monobloco justamente para isso.
+            sugestao = (f"{nome} pode estar declarada em um dos pacotes importados "
+                        f"({listar(sorted(set(indice['imports'])))}); a analise e feita "
+                        f'arquivo a arquivo, entao use a versao monobloco do modelo')
+        else:
+            sugestao = f'declare a classe ou corrija a escrita de {nome}'
         erros.append(contrato.erro(
             onde,
             f"'{nome}' citado em {contexto} mas nunca declarado neste arquivo",
-            f'declare a classe ou corrija a escrita de {nome}'))
+            sugestao))
 
     # Sortal dependente sem specializes: sem pai sortal não há de onde herdar o
     # princípio de identidade, e nenhum padrão pode se formar.

@@ -120,6 +120,43 @@ conferir(len(r['erros']) == 1,
 
 
 # =============================================================================
+# 3b. UM GENSET AMBIGUO NAO PODE APAGAR UM GENSET VALIDO IRMAO
+# =============================================================================
+# Dois gensets sob o MESMO general: um valido (phases) e um ambiguo (role +
+# phase). A resolucao de sobrecarga reivindica so os especificos do ambiguo; se
+# ela reivindicasse o general, o Phase Pattern valido sumiria da saida.
+
+print('\n3b. Genset valido convive com genset ambiguo sob o mesmo general')
+FONTE_IRMAOS = '''
+package Irmaos
+
+kind Pessoa
+phase Crianca specializes Pessoa
+phase Adulto specializes Pessoa
+role Cliente specializes Pessoa
+phase Aposentado specializes Pessoa
+
+disjoint complete genset Fases {
+    general Pessoa
+    specifics Crianca, Adulto
+}
+
+disjoint genset Misturado {
+    general Pessoa
+    specifics Cliente, Aposentado
+}
+'''
+parser.ERROS_SINTATICOS.clear()
+r = semantico.analisar(parser.analisar(FONTE_IRMAOS))
+conferir(any(o['padrao'] == 'Phase' and o['construto']['nome'] == 'Fases'
+             for o in r['completos']),
+         'o genset Fases continua sendo reportado como Phase completo')
+conferir(any(o['construto']['nome'] == 'Misturado' and o['candidatos']
+             for o in r['incompletos']),
+         'o genset Misturado sai como incompleto com candidatos')
+
+
+# =============================================================================
 # 4. ARQUIVOS DE DOMINIO E ARQUIVOS INVALIDOS
 # =============================================================================
 
