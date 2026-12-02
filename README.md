@@ -4,11 +4,15 @@ Analisador léxico para a **Textual Ontology Language (TONTO)**, desenvolvido pa
 disciplina de Compiladores da Universidade Federal Rural do Semi-Árido (UFERSA), 
 sob orientação do professor Patrício de Alencar Silva.
 
-O analisador lê um arquivo `.tonto`, reconhece os elementos da linguagem e produz
-duas visualizações: a relação analítica de todos os tokens, com linha e coluna de
-ocorrência, e uma tabela de síntese com as quantidades por categoria. Erros léxicos
-são reportados com a localização exata, sem interromper a análise. A tabela de
-símbolos completa é ainda gravada em JSON, para uso por outra ferramenta.
+O analisador lê um arquivo `.tonto` e executa as três fases do front-end: o
+**léxico** reconhece os lexemas e produz a relação analítica dos tokens com linha e
+coluna, mais a tabela de síntese por categoria; o **sintático** verifica a gramática
+e monta a árvore com os pacotes e declarações; o **semântico** valida sobre essa
+árvore os **padrões de projeto de ontologias** (Subkind, Role, Phase, Relator, Mode
+e RoleMixin), separando os padrões completos dos incompletos e corrigindo por
+**coerção** as lacunas que a especificação da linguagem determina. Erros de qualquer
+fase são reportados com a localização exata e uma sugestão, sem interromper a
+análise. A tabela de símbolos completa é gravada em JSON.
 
 ## Sumário
 
@@ -30,6 +34,15 @@ símbolos completa é ainda gravada em JSON, para uso por outra ferramenta.
   - [Decisões de projeto](#decisões-de-projeto)
   - [Conflito shift/reduce](#conflito-shiftreduce)
   - [Tratamento de erros sintáticos](#tratamento-de-erros-sintáticos)
+- [Análise semântica](#análise-semântica)
+  - [Os seis padrões validados](#os-seis-padrões-validados)
+  - [Sobrecarga: um construto, quatro significados](#sobrecarga-um-construto-quatro-significados)
+  - [Padrões incompletos por sobrecarregamento](#padrões-incompletos-por-sobrecarregamento)
+  - [Tratamento de erros por coerção](#tratamento-de-erros-por-coerção)
+  - [Saída da análise semântica](#saída-da-análise-semântica)
+  - [Erros semânticos](#erros-semânticos)
+  - [Premissas assumidas](#premissas-assumidas)
+  - [Teste de aceitação](#teste-de-aceitação)
 - [Sobre a implementação](#sobre-a-implementação)
   - [De expressão regular a analisador](#de-expressão-regular-a-analisador)
   - [Ordem das regras](#ordem-das-regras)
@@ -99,8 +112,16 @@ O programa recebe como argumento o caminho do arquivo a ser analisado:
 python src/main.py exemplos/validos/Hospital.tonto
 ```
 
-O programa termina com código de saída `0` quando nenhum erro léxico é encontrado,
-`1` quando há erros léxicos e `2` em caso de erro de uso, como arquivo inexistente.
+O programa termina com código de saída `0` quando nenhum erro é encontrado, `1`
+quando há erro léxico, sintático ou semântico, e `2` em caso de erro de uso, como
+arquivo inexistente. Padrão de projeto incompleto não é erro: ele é reportado e o
+código de saída continua `0`.
+
+O teste de aceitação da fase semântica roda sem argumento:
+
+```bash
+python3 testes/teste_padroes.py
+```
 
 ## Estrutura do projeto
 
@@ -112,19 +133,26 @@ analisador-lexico-tonto/
 ├── src/
 │   ├── especificacao.py         Palavras da linguagem e categorias de token
 │   ├── lexer.py                 Regras léxicas, linha e coluna
+│   ├── parser.py                Gramática LALR(1), árvore e modo pânico
+│   ├── contrato.py              Formas de dados compartilhadas pela fase semântica
+│   ├── semantico.py             Índice do modelo e casamento dos padrões
+│   ├── coercao.py               Correções escritas na árvore
 │   ├── erros.py                 Registro dos erros léxicos encontrados
 │   ├── tabela_simbolos.py       Registro dos nomes encontrados
 │   ├── relatorio.py             Impressão das saídas
 │   └── main.py                  Programa principal
+├── testes/
+│   └── teste_padroes.py         Teste de aceitação da fase semântica
 ├── saida/                       tabela_simbolos.json (gerado a cada execução)
 ├── requirements.txt
 └── README.md
 ```
 
-Cada módulo tem uma responsabilidade única. O `lexer.py` reconhece, o `erros.py`
-acumula, a `tabela_simbolos.py` registra, o `relatorio.py` imprime e o `main.py`
-orquestra. Nenhum módulo imprime fora do `relatorio.py`, e nenhum lê ou escreve
-arquivo fora do `main.py`.
+Cada módulo tem uma responsabilidade única. O `lexer.py` reconhece, o `parser.py`
+monta a árvore, o `semantico.py` casa os padrões, o `coercao.py` corrige, o
+`erros.py` acumula, a `tabela_simbolos.py` registra, o `relatorio.py` imprime e o
+`main.py` orquestra. Nenhum módulo imprime fora do `relatorio.py`, e nenhum lê ou
+escreve arquivo fora do `main.py`.
 
 ## Análise léxica
 
@@ -358,10 +386,12 @@ nome              → NOME_CLASSE | NOME_RELACAO | NOME_INSTANCIA | NOVO_TIPO
 - **Qualquer nome onde a gramática espera um nome.** Os exemplos do professor nem
   sempre seguem as convenções (a classe `ClassName1`, por exemplo, termina em
   número), então os quatro tipos de nome são aceitos.
-- **Reconhecer sem guardar.** Naturezas, cardinalidades, meta-atributos,
-  estereótipos e tipos de ligação das relações, restrições do genset e valores de
-  enums são reconhecidos para que o arquivo seja aceito, mas não são guardados,
-  porque as saídas não os utilizam.
+- **Reconhecer sem guardar.** Naturezas, cardinalidades, meta-atributos, tipos de
+  ligação das relações e valores de enums são reconhecidos para que o arquivo seja
+  aceito, mas não são guardados, porque as saídas não os utilizam. As **restrições
+  do genset** (`disjoint`, `complete`) e o **estereótipo das relações**
+  (`@mediation`, `@material`, …) são exceção: passaram a ser guardados na árvore
+  porque a análise semântica depende deles para distinguir um padrão do outro.
 
 ### Conflito shift/reduce
 
@@ -394,6 +424,183 @@ Erros encontrados em `exemplos/invalidos/sintaxe_invalida.tonto`:
 
 Se o arquivo termina no meio de uma declaração, não há onde retomar: o erro é
 registrado e o restante do arquivo não é analisado.
+
+## Análise semântica
+
+A terceira fase (`src/semantico.py`) não olha mais para caracteres nem para a ordem
+dos tokens, e sim para o **contexto**: quais classes existem, com que estereótipo
+foram declaradas e como se ligam umas às outras. O objetivo é validar **padrões de
+projeto de ontologias** (*ontology design patterns*) presentes no código.
+
+A ideia que transporta a aula de verificação de tipos para o TONTO é uma só: **o
+tipo de uma classe é o seu estereótipo**. `kind`, `subkind`, `phase`, `role`,
+`relator` e `mode` não são decoração — são categorias da UFO, e cada uma restringe
+o que pode ser feito com a classe.
+
+| Conceito da aula | No analisador de TONTO |
+| --- | --- |
+| Tipo de um identificador | Estereótipo da classe (`kind`, `role`, …) |
+| Operador | Construto: `genset`, `relator { }`, `mode { }` |
+| Operandos | Classes citadas em `general`, `specifics`, `specializes` e nas relações |
+| Assinatura do operador | Regra do padrão: que estereótipos e que restrições ele exige |
+| Verificação de tipo bem-sucedida | Padrão completo |
+| Sobrecarga | Decidir *qual* padrão o construto instancia |
+| Coerção | Inserir a restrição faltante no nó da árvore |
+| `SemanticError()` | Nome citado e nunca declarado |
+
+### Os seis padrões validados
+
+| Padrão | Construto | Exige | Fica incompleto quando |
+| --- | --- | --- | --- |
+| **Subkind** | genset | um `kind` como general, ≥2 `subkind`, genset `disjoint` | falta o genset, falta `disjoint`, só um específico |
+| **Role** | genset | um sortal como general, ≥2 `role`, genset **sem** `disjoint` | o genset tem `disjoint` (papéis coexistem), roles sem genset |
+| **Phase** | genset | ≥2 `phase` do mesmo sortal, genset `disjoint` | falta `disjoint` — um indivíduo está em uma fase de cada vez |
+| **Relator** | `relator { }` | ≥2 `@mediation` para papéis distintos, uma `@material` entre eles | uma só mediação, mediação para classe que não é papel, falta a `@material` |
+| **Mode** | `mode { }` | uma `@characterization` e uma `@externalDependence` | só a caracterização: é um modo intrínseco, não o padrão completo |
+| **RoleMixin** | genset | ≥2 `role` de **kinds diferentes**, genset `disjoint complete`, cada role listando o roleMixin em `specializes` | roles do mesmo kind (aí é Role Pattern), falta `complete`, role sem o mixin no `specializes` |
+
+### Sobrecarga: um construto, quatro significados
+
+O `genset` é o construto sobrecarregado: ele aparece em quatro dos seis padrões com
+a mesma sintaxe e significados diferentes, e quem desempata são os estereótipos das
+classes envolvidas — exatamente como o `+` sobrecarregado é resolvido pelos tipos
+dos operandos. Esta é a tabela de resolução:
+
+| Estereótipo dos `specifics` | Estereótipo do `general` | Restrições | Padrão resolvido |
+| --- | --- | --- | --- |
+| todos `subkind` | `kind` | `disjoint` obrigatório, `complete` opcional | Subkind |
+| todos `role` | sortal | **sem** `disjoint`, `complete` opcional | Role |
+| todos `phase` | sortal | `disjoint` obrigatório, `complete` opcional | Phase |
+| todos `role`, de kinds distintos | `roleMixin` | `disjoint` e `complete` | RoleMixin |
+| misturam estereótipos | qualquer | — | candidatos parciais → incompleto |
+| qualquer | nunca declarado | — | candidatos parciais + erro semântico |
+
+### Padrões incompletos por sobrecarregamento
+
+Cada padrão é uma lista de condições, avaliada por inteiro e não só até a primeira
+falha — daí sai a pontuação `k/n` do relatório. Há três desfechos:
+
+1. **Todas as condições passam** → padrão completo.
+2. **A condição de escolha passa, mas alguma condição de forma falha** → padrão
+   incompleto, com a pontuação e exatamente o que faltou.
+3. **Nenhum padrão casa por inteiro** → o analisador pontua os quatro padrões de
+   genset e reporta o mais próximo, listando os outros como **candidatos**. É a
+   saída "por sobrecarregamento" que o enunciado pede.
+
+A distinção entre **condição de escolha** (o construto é uma tentativa daquele
+padrão?) e **condição de forma** (ele está completo?) evita ruído: uma `role` solta
+sob um `kind`, sem genset nenhum, é apenas uma declaração de papel, não uma
+tentativa frustrada do Role Pattern, e por isso não vira ocorrência.
+
+A ambiguidade de verdade aparece em dois casos, os dois presentes em
+`exemplos/invalidos/padroes_incompletos.tonto`:
+
+- **`specifics` com estereótipos misturados** — uma `role` e uma `phase` sob o
+  mesmo `general`: nem Role nem Phase casam por inteiro.
+- **`general` nunca declarado** — sem o estereótipo dele, Subkind, Role e Phase
+  continuam todos possíveis.
+
+### Tratamento de erros por coerção
+
+A aula diz que o verificador de tipos *pode inserir uma conversão explícita na
+árvore sintática*: em `2 * 3.14` o inteiro é convertido em ponto flutuante e a
+análise continua. É literalmente o que o `src/coercao.py` faz — ele **escreve a
+correção no nó da árvore**, registra o que fez e segue analisando com a árvore
+corrigida.
+
+| Situação (padrão **já resolvido**) | Ação na árvore |
+| --- | --- |
+| Subkind ou Phase sem `disjoint` | insere `disjoint` no nó do genset |
+| Role com `disjoint` | remove `disjoint` do nó do genset |
+| RoleMixin sem `complete` (ou sem `disjoint`) | insere a restrição no nó do genset |
+| Role que não lista o roleMixin em `specializes` | acrescenta o pai no nó da classe |
+| Relator com uma só `@mediation`; Mode sem `@externalDependence`; nome não declarado | **não coage** — só reporta |
+
+**Critério:** coagimos quando a correção é determinada pela *especificação da
+linguagem* — "`disjoint` é obrigatório para fases" não depende do domínio modelado.
+Não coagimos quando a correção exigiria inventar uma classe ou uma relação que a
+pessoa não escreveu. Essa distinção é o que separa coerção de chute.
+
+**A ordem importa:** a coerção roda *depois* da resolução de sobrecarga e cada
+regra é indexada pelo **padrão já resolvido**, nunca pela forma bruta do construto.
+Sem isso, a regra "genset de role com `disjoint` → remover o `disjoint`" também
+casaria com o RoleMixin Pattern, cujos `specifics` também são roles e que *exige*
+`disjoint` — o analisador estragaria o próprio arquivo de teste do professor.
+
+A lacuna coagida **continua aparecendo** como incompleta no relatório, marcada como
+corrigida: o relatório documenta o arquivo como ele foi escrito, e a correção
+aparece na visão de coerções.
+
+### Saída da análise semântica
+
+Quatro visões, no mesmo formato de colunas das visões léxica e sintática. Trecho
+real de `python src/main.py exemplos/invalidos/padroes_incompletos.tonto`:
+
+```
+PADROES INCOMPLETOS POR SOBRECARREGAMENTO (8)
+  Phase Pattern   [4/6]
+      linha  71  genset Situacao_Do_Animal
+      Animal -> Animal_De_Estimacao, Filhote
+      faltou: Animal_De_Estimacao nao e(sao) phase
+      faltou: os specifics de Situacao_Do_Animal misturam phase, role: nenhum padrao resolve a sobrecarga
+      candidatos por sobrecarga: RoleMixin (6/9), Subkind (4/6), Role (3/6)
+  Role Pattern   [4/5]
+      linha  23  genset Papeis_Da_Pessoa
+      Pessoa -> Cliente, Vendedor
+      faltou: o genset Papeis_Da_Pessoa nao deveria ser disjoint: roles coexistem (corrigido por coercao)
+
+COERCOES APLICADAS (3)
+  linha  23  genset Papeis_Da_Pessoa
+      'disjoint' removido do genset Papeis_Da_Pessoa; a analise seguiu com o no corrigido
+
+ERROS SEMANTICOS (1)
+  [Linha 78] 'Documento' citado em specializes de Nota_Fiscal mas nunca declarado neste arquivo
+      -> Sugestão de tratamento: declare a classe ou corrija a escrita de Documento
+```
+
+Um padrão incompleto **não** é erro de compilação: o código de saída só muda com
+erro léxico, sintático ou semântico. O `saida/tabela_simbolos.json` passou a trazer
+também o estereótipo de cada classe, que só a fase semântica conhece.
+
+### Erros semânticos
+
+Além dos padrões, a fase faz as duas verificações estáticas da aula:
+
+- **"Só um identificador por escopo"** — o pacote é o escopo; declarar a mesma
+  classe duas vezes no mesmo pacote é erro.
+- **Declarar × citar** — `kind Pessoa` *declara* (cria a entrada), `specifics
+  Pessoa` *cita* (exige que a entrada já exista). Citar um nome nunca declarado é o
+  erro semântico mais comum, e é reportado uma vez por nome, na primeira linha em
+  que ele aparece.
+- Um sortal dependente (`subkind`, `phase`, `role`) **sem `specializes`** também é
+  reportado: sem pai sortal não há de onde herdar o princípio de identidade.
+
+### Premissas assumidas
+
+O enunciado deixa dois pontos em aberto, resolvidos assim:
+
+1. **"Sobrecarregamento"** não é definido no PDF. Adotamos a leitura do slide de
+   sobrecarga da aula: o construto é resolvido pelos estereótipos envolvidos e,
+   quando nenhuma assinatura casa por inteiro, o candidato mais próximo é reportado
+   como incompleto.
+2. **RoleMixin: PDF ≠ arquivo de teste.** No PDF do enunciado as roles são
+   declaradas como `role Role_Name1 specializes ClassName1, RoleMixin_Name`; no
+   `RoleMixin_Pattern.tonto` do repositório de testes esse segundo pai não aparece.
+   Tratamos o **PDF como fonte de verdade**: o analisador coage, acrescenta o pai no
+   nó da classe e avisa.
+
+### Teste de aceitação
+
+```bash
+python3 testes/teste_padroes.py
+```
+
+O critério objetivo de "funcionou": cada um dos seis `*_Pattern.tonto` produz
+**exatamente uma ocorrência** do padrão correspondente, sem nenhum erro semântico, e
+a única coerção esperada é a do RoleMixin. O teste confere ainda as lacunas de
+`padroes_incompletos.tonto`, roda os arquivos de domínio (Hospital, Pizzaria, TDAH,
+alergia alimentar) e os inválidos, e faz uma segunda passada sobre a árvore já
+corrigida para confirmar que a coerção pegou.
 
 ## Sobre a implementação
 
