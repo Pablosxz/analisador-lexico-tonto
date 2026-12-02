@@ -42,6 +42,7 @@ análise. A tabela de símbolos completa é gravada em JSON.
   - [Saída da análise semântica](#saída-da-análise-semântica)
   - [Erros semânticos](#erros-semânticos)
   - [Premissas assumidas](#premissas-assumidas)
+  - [Limites conhecidos](#limites-conhecidos)
   - [Teste de aceitação](#teste-de-aceitação)
 - [Sobre a implementação](#sobre-a-implementação)
   - [De expressão regular a analisador](#de-expressão-regular-a-analisador)
@@ -550,8 +551,12 @@ PADROES INCOMPLETOS POR SOBRECARREGAMENTO (8)
       faltou: o genset Papeis_Da_Pessoa nao deveria ser disjoint: roles coexistem (corrigido por coercao)
 
 COERCOES APLICADAS (3)
+  linha  12  genset Tipos_De_Veiculo
+      'disjoint' inserido no genset Tipos_De_Veiculo; a analise seguiu com o no corrigido
   linha  23  genset Papeis_Da_Pessoa
       'disjoint' removido do genset Papeis_Da_Pessoa; a analise seguiu com o no corrigido
+  linha  59  genset Tipos_De_Pagador
+      'complete' inserido no genset Tipos_De_Pagador; a analise seguiu com o no corrigido
 
 ERROS SEMANTICOS (1)
   [Linha 78] 'Documento' citado em specializes de Nota_Fiscal mas nunca declarado neste arquivo
@@ -588,6 +593,22 @@ O enunciado deixa dois pontos em aberto, resolvidos assim:
    `RoleMixin_Pattern.tonto` do repositório de testes esse segundo pai não aparece.
    Tratamos o **PDF como fonte de verdade**: o analisador coage, acrescenta o pai no
    nó da classe e avisa.
+
+### Limites conhecidos
+
+- **Uma ontologia por arquivo.** Os modelos do professor existem em duas formas:
+  um arquivo por pacote (`Pizzaria_Model/src/*.tonto`, com `import` entre eles) e
+  a versão monobloco (`Monobloco/Pizzaria_MONO.tonto`). O analisador trabalha um
+  arquivo por vez, então, nos arquivos separados, um nome declarado em pacote
+  importado é indistinguível de um nome inexistente — ele é reportado como erro
+  semântico, e a sugestão diz de quais pacotes importados ele pode vir. Padrões que
+  atravessam arquivos ficam fora do escopo; **use a versão monobloco**.
+- **Cardinalidades não entram nas regras.** O artigo de Ruy *et al.* exige
+  `Sum(minCard) ≥ 2` nas mediações de um relator; o enunciado não cobra, e o
+  analisador só verifica a quantidade de `@mediation`.
+- **Dependência relacional do papel.** O artigo exige que toda `role` esteja ligada
+  a um relator por `@mediation`. O enunciado não cobra, e isso não entra como
+  condição de completude do Role Pattern.
 
 ### Teste de aceitação
 
