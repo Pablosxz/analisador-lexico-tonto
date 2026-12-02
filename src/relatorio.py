@@ -111,6 +111,90 @@ def mostrar_erros_sintaticos(erros_lista):
         print(f"      -> Sugestão de tratamento: {sugestao}")
 
 
+# =============================================================================
+# RELATÓRIO DA ANÁLISE SEMÂNTICA
+# =============================================================================
+# Quatro visões, no formato de colunas das visões léxica e sintática: os padrões
+# completos, os incompletos (com a pontuação e os candidatos da sobrecarga), as
+# coerções aplicadas na árvore e os erros semânticos.
+
+def _linha_do_construto(ocorrencia):
+    construto = ocorrencia['construto']
+    linha = ocorrencia['linha'] if ocorrencia['linha'] is not None else '?'
+    return f"linha {linha:>3}  {construto['tipo']} {construto['nome']}"
+
+
+def mostrar_padroes_completos(resultado):
+    completos = resultado['completos']
+    print(f'PADROES COMPLETOS ({len(completos)})')
+    if not completos:
+        print('  - nenhum padrao completo neste arquivo')
+        return
+    for o in completos:
+        k, n = o['pontuacao']
+        print(f"  {o['padrao']} Pattern   [{k}/{n}]")
+        print(f"      {_linha_do_construto(o)}")
+        print(f"      {o['ancora']} -> {', '.join(o['classes']) or '(nenhuma classe)'}")
+
+
+def mostrar_padroes_incompletos(resultado):
+    incompletos = resultado['incompletos']
+    print(f'PADROES INCOMPLETOS POR SOBRECARREGAMENTO ({len(incompletos)})')
+    if not incompletos:
+        print('  - nenhuma lacuna encontrada')
+        return
+    for o in incompletos:
+        k, n = o['pontuacao']
+        print(f"  {o['padrao']} Pattern   [{k}/{n}]")
+        print(f"      {_linha_do_construto(o)}")
+        print(f"      {o['ancora']} -> {', '.join(o['classes']) or '(nenhuma classe)'}")
+        for falta in o['faltando']:
+            marca = ' (corrigido por coercao)' if falta['coagido'] else ''
+            print(f"      faltou: {falta['mensagem']}{marca}")
+        if o['candidatos']:
+            # A sobrecarga não se resolveu: mais de um padrão continua possível.
+            outros = ', '.join(f"{c['padrao']} ({c['pontuacao'][0]}/{c['pontuacao'][1]})"
+                               for c in o['candidatos'])
+            print(f"      candidatos por sobrecarga: {outros}")
+
+
+def mostrar_coercoes(resultado):
+    coercoes = resultado['coercoes']
+    print(f'COERCOES APLICADAS ({len(coercoes)})')
+    if not coercoes:
+        print('  - nenhuma correcao foi necessaria')
+        return
+    for c in coercoes:
+        linha = c['linha'] if c['linha'] is not None else '?'
+        print(f"  linha {linha:>3}  {c['construto']['tipo']} {c['construto']['nome']}")
+        print(f"      {c['descricao']}; a analise seguiu com o no corrigido")
+
+
+def mostrar_erros_semanticos(resultado):
+    erros_lista = resultado['erros']
+    print(f'ERROS SEMANTICOS ({len(erros_lista)})')
+    if not erros_lista:
+        print('  - nenhum erro semantico')
+        return
+    for erro in erros_lista:
+        print(f"  [Linha {erro['linha']}] {erro['mensagem']}")
+        print(f"      -> Sugestão de tratamento: {erro['sugestao']}")
+
+
+def mostrar_semantica(resultado):
+    print('=' * 70)
+    print(' ' * 18 + 'ANALISE SEMANTICA (PADROES DE PROJETO)')
+    print('=' * 70)
+    mostrar_padroes_completos(resultado)
+    print()
+    mostrar_padroes_incompletos(resultado)
+    print()
+    mostrar_coercoes(resultado)
+    print()
+    mostrar_erros_semanticos(resultado)
+    print('=' * 70)
+
+
 def mostrar_tabela_sintese():
     print('TABELA DE SINTESE')
     print(f"{'CATEGORIA':<28} {'DISTINTOS':>9}  {'OCORRENCIAS':>11}")
