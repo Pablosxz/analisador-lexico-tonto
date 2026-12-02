@@ -22,10 +22,15 @@ def ocorrencias(categoria):
                if e['categoria'] == categoria)
 
 
-def serializar():
-    # Transforma SIMBOLOS numa estrutura pronta json para futuros modulos
-    return [
-        {
+def serializar(estereotipos=None):
+    # Transforma SIMBOLOS numa estrutura pronta para json.
+    # 'estereotipos' e o mapa nome -> estereotipo que a fase semantica monta a
+    # partir da arvore: so o lexico nao sabe que 'Pessoa' foi declarada como
+    # kind, porque isso depende do construto em que o nome aparece.
+    estereotipos = estereotipos or {}
+    simbolos = []
+    for lexema, entrada in SIMBOLOS.items():
+        registro = {
             'lexema': lexema,
             'categoria': entrada['categoria'],
             'ocorrencias': [
@@ -33,5 +38,7 @@ def serializar():
                 for linha, coluna in entrada['ocorrencias']
             ],
         }
-        for lexema, entrada in SIMBOLOS.items()
-    ]
+        if lexema in estereotipos:
+            registro['estereotipo'] = estereotipos[lexema]
+        simbolos.append(registro)
+    return simbolos
